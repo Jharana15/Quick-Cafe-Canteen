@@ -15,7 +15,20 @@ import re
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///quick_cafe.db'
-app.config['SECRET_KEY'] = 'your_secret_key'   # change this to a long random string
+
+
+def load_secret_key():
+    """Made once and kept in instance/ (not pushed to GitHub), so logins survive a restart."""
+    os.makedirs(app.instance_path, exist_ok=True)
+    path = os.path.join(app.instance_path, 'secret_key.txt')
+    if not os.path.exists(path):
+        with open(path, 'w') as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read().strip()
+
+
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or load_secret_key()
 db = SQLAlchemy(app)
 
 
@@ -43,6 +56,8 @@ class Menu(db.Model):
     price = db.Column(db.Float, nullable=False)
     is_available = db.Column(db.Boolean, nullable=False)
     is_deleted = db.Column(db.Boolean, default=False, nullable=False)
+    category = db.Column(db.String(20))     # breakfast / lunch / beverage
+    image = db.Column(db.String(100))       # file name inside static/images
 
 class Order(db.Model):
     __tablename__ = 'order'
@@ -60,6 +75,8 @@ class Payment(db.Model):
     Payment_amount = db.Column(db.Float, nullable=False)
     date_time = db.Column(db.DateTime, nullable=False)
     payment_status = db.Column(db.String(20), nullable=False)
+    customer_name = db.Column(db.String(100))
+    order_id = db.Column(db.Integer, db.ForeignKey('order.order_id'))
     item_id = db.Column(db.Integer, db.ForeignKey('menu.item_id'), nullable=False)
     is_deleted = db.Column(db.Boolean, default=False, nullable=False)
 
@@ -67,7 +84,8 @@ class Digital_token(db.Model):
     __tablename__ = 'digital_token'
     token_id = db.Column(db.Integer, primary_key=True)
     token_number = db.Column(db.String(50), nullable=False)
-    name = db.Column(db.String(100), nullable=False)
+    name = db.Column(db.String(100), nullable=False)       # item name
+    customer_name = db.Column(db.String(100))
     price = db.Column(db.Float, nullable=False)
     quantity = db.Column(db.Integer, nullable=False, default=1)
     is_available = db.Column(db.Boolean, default=True, nullable=False)
@@ -218,8 +236,10 @@ def create_order_records(customer, lines, pay_status, pickup='Now'):
         db.session.add(new_order)
         db.session.flush()
         db.session.add(Payment(Payment_amount=line_total, date_time=now,
+                               customer_name=customer, order_id=new_order.order_id,
                                payment_status=pay_status, item_id=l['item_id'], is_deleted=False))
         db.session.add(Digital_token(token_number=token_number, name=l['name'], price=l['price'],
+                                     customer_name=customer,
                                      quantity=l['qty'], is_available=True, item_id=l['item_id'],
                                      order_id=new_order.order_id, is_deleted=False))
     return token_number, total
@@ -265,7 +285,8 @@ def home():
 
 @app.route('/menu')
 def menu():
-    return render_template('menu.html')
+    items = Menu.query.filter_by(is_deleted=False).order_by(Menu.item_id).all()
+    return render_template('menu.html', items=items)
 
 @app.route('/about')
 def about():
@@ -297,23 +318,24 @@ def update_order():
 
 @app.route("/add_to_order")
 def add_to_order():
-    item_name = request.args.get('item')
-    price = float(request.args.get('price'))
+    item_id = request.args.get('item_id', type=int)
+    menu_item = Menu.query.filter_by(item_id=item_id, is_deleted=False, is_available=True).first()
+    if not menu_item:
+        flash("This item is not available.", "warning")
+        return redirect(url_for('menu'))
 
     order = session.get('current_order', [])
-    item_found = False
     for item in order:
-        if item['name'] == item_name:
+        if item['name'] == menu_item.name:
             item['quantity'] += 1
-            item_found = True
             break
-    if not item_found:
-        order.append({'name': item_name, 'price': price, 'quantity': 1})
+    else:
+        order.append({'name': menu_item.name, 'price': menu_item.price, 'quantity': 1})
 
     session['current_order'] = order
     session.modified = True
 
-    flash(f"{item_name} has been added to your Order Items.", "info")
+    flash(f"{menu_item.name} has been added to your Order Items.", "info")
     return redirect(request.referrer or url_for('menu'))
 
 
@@ -542,6 +564,22 @@ def admin():
         daily_sales=daily_sales, top_items=top_items)
 
 
+ALLOWED_IMAGES = {'.jpg', '.jpeg', '.png', '.webp'}
+
+
+def save_menu_photo():
+    """Save the uploaded photo in static/images. Returns (file_name or None, error or None)."""
+    photo = request.files.get('image')
+    if not photo or not photo.filename:
+        return None, None
+    ext = os.path.splitext(photo.filename)[1].lower()
+    if ext not in ALLOWED_IMAGES:
+        return None, "Please choose a JPG, PNG or WEBP photo."
+    filename = secrets.token_hex(8) + ext      # unique name, never overwrites
+    photo.save(os.path.join(app.static_folder, 'images', filename))
+    return filename, None
+
+
 @app.route('/admin/menu/add', methods=['POST'])
 @admin_required
 def admin_add_menu():
@@ -553,7 +591,12 @@ def admin_add_menu():
     if not name or price <= 0:
         flash("Enter a valid item name and price.", "danger")
         return redirect(url_for('admin') + '#managemenu')
-    db.session.add(Menu(name=name, price=price,
+    image, error = save_menu_photo()
+    if error or not image:
+        flash(error or "Please choose a photo.", "danger")
+        return redirect(url_for('admin') + '#managemenu')
+    db.session.add(Menu(name=name, price=price, image=image,
+                        category=request.form.get('category'),
                         is_available=bool(request.form.get('is_available')),
                         is_deleted=False))
     db.session.commit()
@@ -572,12 +615,19 @@ def admin_edit_menu(item_id):
         price = -1
     if not name or price <= 0:
         flash("Enter a valid item name and price.", "danger")
-    else:
-        item.name = name
-        item.price = price
-        item.is_available = bool(request.form.get('is_available'))
-        db.session.commit()
-        flash(f"'{name}' updated.", "success")
+        return redirect(url_for('admin') + '#managemenu')
+    image, error = save_menu_photo()
+    if error:
+        flash(error, "danger")
+        return redirect(url_for('admin') + '#managemenu')
+    item.name = name
+    item.price = price
+    item.category = request.form.get('category')
+    item.is_available = bool(request.form.get('is_available'))
+    if image:
+        item.image = image
+    db.session.commit()
+    flash(f"'{name}' updated.", "success")
     return redirect(url_for('admin') + '#managemenu')
 
 
@@ -614,7 +664,6 @@ def admin_delete_user(user_id):
     return redirect(url_for('admin') + '#staffrole')
 
 
-# ======================= OTHER DASHBOARDS =======================
 # ======================= CASHIER =======================
 def latest_token_numbers(limit):
     rows = db.session.query(Digital_token.token_number) \
@@ -877,7 +926,7 @@ def dashboard():
     return render_template('dashboard.html')
 
 
-# ======================= NORMAL LOGIN / SIGNUP =======================
+# =======================  LOGIN / SIGNUP =======================
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     user = current_user()
@@ -968,12 +1017,35 @@ def signup():
 # ======================= STARTUP / SEED DATA =======================
 ADMIN_NAME = 'Jharana Kunwar'
 ADMIN_EMAIL = 'kunwarjharana4@gmail.com'
-ADMIN_PASSWORD = 'admin123@'
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD')   # only needed to create or change the password
+
+# old name in the database (lower-case) -> (new name, category, image)
+MENU_INFO = {
+    'biryani': ('Biryani', 'lunch', 'briyani.jpg'),
+    'chawmein': ('Chawmein', 'breakfast', 'chowmin.jpg'),
+    'veg-khana set': ('Veg-Khana Set', 'lunch', 'veg khana set.pg.jpg'),
+    'frech fries': ('French Fries', 'breakfast', 'french fries.jpg'),
+    'green tea': ('Green Tea', 'beverage', 'greentea.jpg'),
+    'momo': ('MOMO', 'breakfast', 'momo.jpg'),
+    'burger': ('Burger', 'breakfast', 'burger.jpg'),
+    'chessy-chicken': ('Cheesy Chicken', 'breakfast', 'cheesy chicken.png'),
+    'pizza': ('Pizza', 'breakfast', 'pizza.jpg'),
+    'cappuccino': ('Cappuccino', 'beverage', 'Cappuccino.jpg'),
+    'thakali set': ('Thakali Set', 'lunch', 'nepali thakali set.jpg'),
+    'samosa': ('Samosa', 'breakfast', 'samosa.jpg'),
+    'veg-rice': ('Veg-Rice', 'lunch', 'veg_rice.jpg'),
+    'coca-cola': ('Coca-Cola', 'beverage', 'cocacola.png'),
+    'fanta': ('Fanta', 'beverage', 'fanta.png'),
+    'mountain dew': ('Mountain Dew', 'beverage', 'dew.png'),
+    'sprite': ('Sprite', 'beverage', 'sprite.png'),
+    'sabji roti': ('Sabji Roti', 'lunch', 'sabji roti.jpg'),
+}
 
 
 def ensure_columns():
-    """Add the new kitchen columns to an existing quick_cafe.db (create_all won't)."""
+    """Add new columns to an existing quick_cafe.db (create_all won't)."""
     cols = {c['name'] for c in inspect(db.engine).get_columns('digital_token')}
+    menu_cols = {c['name'] for c in inspect(db.engine).get_columns('menu')}
     with db.engine.begin() as conn:
         if 'kitchen_status' not in cols:
             conn.execute(text("ALTER TABLE digital_token ADD COLUMN kitchen_status "
@@ -984,6 +1056,36 @@ def ensure_columns():
         if 'created_at' not in cols:
             conn.execute(text("ALTER TABLE digital_token ADD COLUMN created_at DATETIME"))
             print("Added digital_token.created_at")
+        if 'category' not in menu_cols:
+            conn.execute(text("ALTER TABLE menu ADD COLUMN category VARCHAR(20)"))
+            print("Added menu.category")
+        if 'image' not in menu_cols:
+            conn.execute(text("ALTER TABLE menu ADD COLUMN image VARCHAR(100)"))
+            print("Added menu.image")
+
+        # customer name on payment and token rows
+        pay_cols = {c['name'] for c in inspect(db.engine).get_columns('payment')}
+        if 'customer_name' not in pay_cols:
+            conn.execute(text("ALTER TABLE payment ADD COLUMN customer_name VARCHAR(100)"))
+        if 'order_id' not in pay_cols:
+            conn.execute(text("ALTER TABLE payment ADD COLUMN order_id INTEGER"))
+        if 'customer_name' not in cols:
+            conn.execute(text("ALTER TABLE digital_token ADD COLUMN customer_name VARCHAR(100)"))
+            # old tokens: copy the name from their order
+            conn.execute(text('UPDATE digital_token SET customer_name = (SELECT name FROM "order" '
+                              'WHERE "order".order_id = digital_token.order_id)'))
+
+
+def fill_menu_info():
+    """Give old menu rows their category and image, and hide the duplicate item."""
+    for item in Menu.query.all():
+        info = MENU_INFO.get(item.name.lower())
+        if info and not item.image:
+            item.name, item.category, item.image = info
+    duplicate = Menu.query.filter(func.lower(Menu.name) == 'veg-khana').first()
+    if duplicate:
+        duplicate.is_deleted = True
+    db.session.commit()
 
 
 def seed_defaults():
@@ -1004,7 +1106,6 @@ def seed_defaults():
     # --- default menu ---
     if not Menu.query.first():
         default_menu = [
-            Menu(name='Veg-khana', price=360.0, is_available=True, is_deleted=False),
             Menu(name='Biryani', price=360.0, is_available=True, is_deleted=False),
             Menu(name='samosa', price=60.0, is_available=True, is_deleted=False),
             Menu(name='Chawmein', price=160.0, is_available=True, is_deleted=False),
@@ -1028,6 +1129,8 @@ def seed_defaults():
         db.session.commit()
         print("Default menu items added successfully!")
 
+    fill_menu_info()
+
     # --- ADMIN role + ADMIN account (self-healing) ---
     admin_role = Role.query.filter(func.lower(Role.name) == 'admin').first()
     if not admin_role:
@@ -1039,7 +1142,9 @@ def seed_defaults():
         db.session.commit()
 
     admin_user = User.query.filter(func.lower(User.email) == ADMIN_EMAIL).first()
-    if not admin_user:
+    if not admin_user and not ADMIN_PASSWORD:
+        print("No admin account yet. Set ADMIN_PASSWORD and run again.")
+    elif not admin_user:
         db.session.add(User(name=ADMIN_NAME, email=ADMIN_EMAIL,
                             password=generate_password_hash(ADMIN_PASSWORD),
                             role_id=admin_role.role_id, is_deleted=False))
@@ -1052,14 +1157,14 @@ def seed_defaults():
             admin_user.role_id = admin_role.role_id; changed = True
         if admin_user.is_deleted:
             admin_user.is_deleted = False; changed = True
-        if not check_password_hash(admin_user.password, ADMIN_PASSWORD):
+        if ADMIN_PASSWORD and not check_password_hash(admin_user.password, ADMIN_PASSWORD):
             admin_user.password = generate_password_hash(ADMIN_PASSWORD); changed = True
         if changed:
             db.session.commit()
             print("Existing admin account repaired:", ADMIN_EMAIL)
 
 
-# Runs no matter how you start the app (python app.py OR flask run)
+# Runs no matter how you start the app (python run.py OR flask run)
 with app.app_context():
     seed_defaults()
 

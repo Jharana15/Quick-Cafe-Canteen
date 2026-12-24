@@ -65,6 +65,35 @@
             {% endwith %}
 
             <div id="token" class="panel">
+
+            <!-- Pending payments (also shown for links ending in #payments) -->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-bold"><i class="fa-solid fa-hourglass-half text-warning me-2"></i>Pending Payments ({{ pending_requests|length }})</h5>
+                </div>
+                <div class="card-body">
+                    {% for r in pending_requests %}
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom py-2">
+                        <div>
+                            <strong>{{ r.customer }}</strong> &ndash; Rs. {{ "{:,.0f}".format(r.total) }}<br>
+                            <small>Transaction ID: {{ r.reference }}</small><br>
+                            <small class="text-muted">{% for i in r['items'] %}{{ i.name }} (x{{ i.qty }}){% if not loop.last %}, {% endif %}{% endfor %}</small>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <form method="post" action="{{ url_for('cashier_approve_payment', rid=r.id) }}">
+                                <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                            </form>
+                            <form method="post" action="{{ url_for('cashier_reject_payment', rid=r.id) }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">No pending payments.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
             <!-- Today's stats -->
             <div class="row g-3 mb-4">
                 <div class="col-md-4"><div class="card-counter success d-flex justify-content-between align-items-center"><div><span class="count-numbers">Rs. {{ "{:,.0f}".format(cash_today) }}</span><span class="count-name">Cash Today</span></div><i class="fa-solid fa-money-bill-wave text-success"></i></div></div>

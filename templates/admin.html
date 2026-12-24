@@ -82,12 +82,18 @@
                     <div class="table-responsive">
                         <table class="table table-hover align-middle">
                             <thead class="table-light">
-                                <tr><th>ID</th><th>Item Name</th><th>Price</th><th>Status</th><th>Actions</th></tr>
+                                <tr><th>ID</th><th>Photo</th><th>Item Name</th><th>Price</th><th>Status</th><th>Actions</th></tr>
                             </thead>
                             <tbody>
                                 {% for item in menu_items %}
                                 <tr>
                                     <td>#{{ '%02d' % item.item_id }}</td>
+                                    <td>
+                                        {% if item.image %}
+                                        <img src="{{ url_for('static', filename='images/' ~ item.image) }}" alt="{{ item.name }}"
+                                             class="rounded-circle" style="width:42px;height:42px;object-fit:cover;">
+                                        {% else %}<small class="text-muted">None</small>{% endif %}
+                                    </td>
                                     <td>{{ item.name }}</td>
                                     <td>Rs. {{ "{:,.0f}".format(item.price) }}</td>
                                     <td>
@@ -101,6 +107,7 @@
                                         <button class="btn btn-sm btn-outline-primary me-1 edit-btn"
                                                 data-id="{{ item.item_id }}" data-name="{{ item.name }}"
                                                 data-price="{{ item.price }}" data-available="{{ 1 if item.is_available else 0 }}"
+                                                data-category="{{ item.category or '' }}"
                                                 data-bs-toggle="modal" data-bs-target="#editModal"><i class="fa-solid fa-pen"></i></button>
                                         <form method="post" action="{{ url_for('admin_delete_menu', item_id=item.item_id) }}" class="d-inline"
                                               onsubmit="return confirm('Remove {{ item.name|e }} from the menu?')">
@@ -109,7 +116,7 @@
                                     </td>
                                 </tr>
                                 {% else %}
-                                <tr><td colspan="5" class="text-center text-muted py-4">No menu items yet.</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted py-4">No menu items yet.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>
@@ -192,11 +199,19 @@
 
 <!-- Add modal -->
 <div class="modal fade" id="addModal" tabindex="-1">
-  <div class="modal-dialog"><form class="modal-content" method="post" action="{{ url_for('admin_add_menu') }}">
+  <div class="modal-dialog"><form class="modal-content" method="post" action="{{ url_for('admin_add_menu') }}" enctype="multipart/form-data">
     <div class="modal-header"><h5 class="modal-title">Add New Menu Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
       <div class="mb-3"><label class="form-label fw-bold">Item Name</label><input name="name" class="form-control" required maxlength="100"></div>
       <div class="mb-3"><label class="form-label fw-bold">Price (Rs.)</label><input name="price" type="number" step="0.01" min="1" class="form-control" required></div>
+      <div class="mb-3"><label class="form-label fw-bold">Photo</label><input name="image" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp" required></div>
+      <div class="mb-3"><label class="form-label fw-bold">Category</label>
+        <select name="category" class="form-select" required>
+          <option value="breakfast">Breakfast</option>
+          <option value="lunch">Lunch</option>
+          <option value="beverage">Beverage</option>
+        </select>
+      </div>
       <div class="form-check"><input class="form-check-input" type="checkbox" name="is_available" id="addAvail" checked><label class="form-check-label" for="addAvail">Available</label></div>
     </div>
     <div class="modal-footer"><button class="btn btn-primary">Save Item</button></div>
@@ -205,11 +220,21 @@
 
 <!-- Edit modal -->
 <div class="modal fade" id="editModal" tabindex="-1">
-  <div class="modal-dialog"><form class="modal-content" method="post" id="editForm">
+  <div class="modal-dialog"><form class="modal-content" method="post" id="editForm" enctype="multipart/form-data">
     <div class="modal-header"><h5 class="modal-title">Edit Menu Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
       <div class="mb-3"><label class="form-label fw-bold">Item Name</label><input name="name" id="editName" class="form-control" required maxlength="100"></div>
       <div class="mb-3"><label class="form-label fw-bold">Price (Rs.)</label><input name="price" id="editPrice" type="number" step="0.01" min="1" class="form-control" required></div>
+      <div class="mb-3"><label class="form-label fw-bold">New Photo</label><input name="image" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+        <div class="form-text">Leave empty to keep the current photo.</div>
+      </div>
+      <div class="mb-3"><label class="form-label fw-bold">Category</label>
+        <select name="category" id="editCategory" class="form-select" required>
+          <option value="breakfast">Breakfast</option>
+          <option value="lunch">Lunch</option>
+          <option value="beverage">Beverage</option>
+        </select>
+      </div>
       <div class="form-check"><input class="form-check-input" type="checkbox" name="is_available" id="editAvail"><label class="form-check-label" for="editAvail">Available</label></div>
     </div>
     <div class="modal-footer"><button class="btn btn-primary">Update Item</button></div>
@@ -243,9 +268,12 @@
 <script>
 document.querySelectorAll('.edit-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.getElementById('editForm').action = '/admin/menu/' + btn.dataset.id + '/edit';
+    const form = document.getElementById('editForm');
+    form.reset();   // clear a file chosen for another item
+    form.action = '/admin/menu/' + btn.dataset.id + '/edit';
     document.getElementById('editName').value = btn.dataset.name;
     document.getElementById('editPrice').value = btn.dataset.price;
+    document.getElementById('editCategory').value = btn.dataset.category;
     document.getElementById('editAvail').checked = btn.dataset.available === '1';
   });
 });

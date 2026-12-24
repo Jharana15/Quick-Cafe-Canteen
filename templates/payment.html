@@ -1,7 +1,3 @@
-
-
-
-
 {% extends 'base.html' %}
 {% block title %}Payment{% endblock %}
 
@@ -20,13 +16,13 @@
             <p class="text-secondary mb-1">Customer: <strong>{{ order.customer_name }}</strong></p>
             <p class="text-secondary mb-4">Total Amount: <strong>Rs. {{ "%.2f"|format(order.total_amount) }}</strong></p>
 
-            <!-- OPTION 1: eSewa - token appears automatically after eSewa confirms the payment -->
-            <form method="POST" action="{{ url_for('esewa_start') }}">
-                <button type="submit" class="btn w-100 py-2 fw-bold text-white" style="background:#60bb46;">
+            <!-- OPTION 1: eSewa (ahile ko lagi band) -->
+            <div style="cursor:not-allowed;">
+                <button type="button" class="btn w-100 py-2 fw-bold text-white" style="background:#60bb46;" disabled>
                     <i class="fa-solid fa-wallet me-2"></i>Pay Rs. {{ "%.2f"|format(order.total_amount) }} with eSewa
                 </button>
-            </form>
-            <p class="text-muted small mt-2 mb-3">Your token is generated automatically right after eSewa confirms the payment.</p>
+            </div>
+            <p class="text-muted small mt-2 mb-3">eSewa payment ahile available chaina. Tala ko QR scan option use garnus.</p>
 
             <hr class="my-4">
 
