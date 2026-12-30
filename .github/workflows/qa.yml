@@ -1,0 +1,66 @@
+name: Quick-Cafe-Canteen Rust QA
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  qa-automation:
+    runs-on: ubuntu-latest
+    env:
+      BASE_URL: http://127.0.0.1:5000
+      ADMIN_EMAIL: kunwarjharana4@gmail.com
+      ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD || 'CiAdminPass123!' }}
+      SECRET_KEY: ci-ephemeral-secret-key
+      STRICT_KNOWN_BUGS: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Flask dependencies
+        run: pip install flask flask-sqlalchemy werkzeug
+
+      - name: Start Quick-Cafe-Canteen in background
+        run: |
+          FLASK_APP=run.py flask run --host=127.0.0.1 --port=5000 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5000/home >/dev/null; then
+              echo "Flask server is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Server failed to start" >&2
+          exit 1
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: qa-automation
+
+      - name: Run Rust smoke checker
+        working-directory: qa-automation
+        run: cargo run --bin qa-runner
+
+      - name: Run Rust integration, RBAC & security suites
+        working-directory: qa-automation
+        run: cargo test -- --nocapture --test-threads=1
+
+      - name: Upload QA smoke report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-smoke-report
+          path: qa-automation/reports/

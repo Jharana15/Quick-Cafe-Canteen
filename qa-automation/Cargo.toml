@@ -1,0 +1,51 @@
+[package]
+name = "quick-cafe-qa"
+version = "0.1.0"
+edition = "2021"
+description = "Senior QA Rust automation framework for Quick-Cafe-Canteen (HTTP/DOM, RBAC, eSewa HMAC security, optional SQLite DB & WebDriver E2E)"
+authors = ["QA Engineering"]
+license = "MIT"
+
+[features]
+default = []
+# Enable direct SQLite state assertions against an isolated copy of quick_cafe.db
+db-checks = ["dep:rusqlite"]
+# Enable headless/headed Chrome UI E2E tests via Selenium/ChromeDriver
+browser-e2e = ["dep:thirtyfour"]
+full = ["db-checks", "browser-e2e"]
+
+[dependencies]
+anyhow = "1.0"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+hmac = "0.12"
+rand = "0.8"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = [
+    "cookies",
+    "json",
+    "multipart",
+    "rustls-tls",
+] }
+scraper = "0.22"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["full"] }
+url = "2.5"
+uuid = { version = "1.11", features = ["v4"] }
+
+# Optional feature-gated dependencies
+rusqlite = { version = "0.32", features = ["bundled"], optional = true }
+thirtyfour = { version = "0.35", optional = true }
+
+[[bin]]
+name = "qa-runner"
+path = "src/main.rs"
+
+[[test]]
+name = "08_browser_e2e"
+path = "tests/08_browser_e2e.rs"
+required-features = ["browser-e2e"]
