@@ -85,14 +85,17 @@ async fn test_visible_ui_customer_flow() -> WebDriverResult<()> {
         }
         assert!(visible >= 1, "Expected at least 1 visible card matching 'momo'");
 
-        // Clear search and click Order on the first available item
-        search.clear().await?;
-        pause("Cleared search — clicking 'Order' on first item").await;
-        driver
+        // Clear search like a real user (fires the JS `input` event so hidden cards reappear)
+        search.send_keys(Key::Control + "a").await?;
+        search.send_keys(Key::Backspace).await?;
+        // Ensure Bootstrap finishes returning to All Items & JS unhides all cards
+        let order_btn = driver
             .find(By::Css("#pills-all .menu-card-item a.btn.btn-primary"))
-            .await?
-            .click()
             .await?;
+        order_btn.wait_until().displayed().await?;
+        order_btn.scroll_into_view().await?;
+        pause("Cleared search — clicking 'Order' on first item").await;
+        order_btn.click().await?;
 
         // 4. Open /order and place the order
         driver.goto(format!("{base_url}/order")).await?;
@@ -131,9 +134,11 @@ async fn test_visible_ui_customer_flow() -> WebDriverResult<()> {
 
         // Valid ID -> button becomes visible & clickable
         let ref_id = unique_ref("UI");
-        ref_input.clear().await?;
+        ref_input.send_keys(Key::Control + "a").await?;
+        ref_input.send_keys(Key::Backspace).await?;
         ref_input.send_keys(&ref_id).await?;
         paid_btn.wait_until().displayed().await?;
+        paid_btn.scroll_into_view().await?;
         pause(&format!("Typed '{ref_id}' — button appeared, submitting")).await;
         paid_btn.click().await?;
 
