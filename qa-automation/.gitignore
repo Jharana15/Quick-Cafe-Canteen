@@ -1,0 +1,7 @@
+/target
+.env
+/reports
+*.log
+*.db
+*.db-journal
+*.db-wal
