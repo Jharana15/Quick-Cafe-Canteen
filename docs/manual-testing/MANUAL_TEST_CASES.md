@@ -52,9 +52,17 @@ Mark **Status** as `PASS` or `FAIL` while testing.
 |---|---|---|---|---|
 | TC-25 | Admin menu management | Log in as Admin → add item with photo → toggle Out of Stock → delete | Changes reflect immediately on `/admin` and public `/menu`. | |
 
+## F. Visual & Browser UI Checks
+
+| ID | Test Case | Steps | Expected Result | Status |
+|---|---|---|---|---|
+| TC-26 | Responsive mobile layout | Open Chrome DevTools → toggle mobile view (`390×844`) → check `/home`, `/menu`, `/order` | Navbar collapses to menu icon; cards stack cleanly with no cut-off content. | |
+| TC-27 | Browser console check | Open DevTools Console on `/home`, `/menu`, `/order` | Note any JS errors *(known issue: `main.js` throws `TypeError` calling `switchRole('admin')`)*. | |
+| TC-28 | Cross-browser check | Open `/menu` and submit a QR order in both Chrome and Edge | Layout and buttons behave consistently in both browsers. | |
+
 ---
 
 ## Quick Sign-Off
 - **Tester Name**: _______________________
 - **Date**: _______________________
-- **Result**: `___ / 25 Passed`  |  **Notes**: ______________________________________
+- **Result**: `___ / 28 Passed`  |  **Notes**: ______________________________________

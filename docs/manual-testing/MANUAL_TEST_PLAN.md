@@ -31,7 +31,7 @@ To test that **Quick-Cafe-Canteen** works properly for all 4 user roles (**Custo
 
 ## 5. Pass / Fail Criteria
 - **Pass**: Actual result matches expected result with no crash/error.
-- **Project Ready for Demo**: All 25 manual test cases executed, all critical flows pass, and Rust tests pass (`cargo test -- --test-threads=1`).
+- **Project Ready for Demo**: All 28 manual test cases executed, all critical flows pass, and Rust tests pass (`cargo test -- --test-threads=1`).
 
 ## 6. Known Issues Found During Review
 | # | Issue | File | Note |

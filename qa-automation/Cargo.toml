@@ -4,8 +4,19 @@ version = "0.1.0"
 edition = "2021"
 description = "Simple Rust QA automation tests for Quick-Cafe-Canteen"
 
+[features]
+default = []
+# Enable visible Chrome UI automation test (needs chromedriver running on port 9515)
+ui = ["dep:thirtyfour"]
+
 [dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["cookies", "rustls-tls"] }
 scraper = "0.22"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+thirtyfour = { version = "0.35", optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 uuid = { version = "1", features = ["v4"] }
+
+[[test]]
+name = "ui_test"
+path = "tests/ui_test.rs"
+required-features = ["ui"]

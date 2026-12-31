@@ -7,9 +7,10 @@ It uses only 4 crates (`tokio`, `reqwest`, `scraper`, `uuid`) and puts all tests
 
 ```text
 qa-automation/
-├── Cargo.toml            # Dependencies (4 simple crates)
+├── Cargo.toml            # Dependencies (4 core crates + optional thirtyfour for UI)
 ├── src/lib.rs            # Simple TestClient helper (GET/POST + cookies + parsers)
-├── tests/cafe_tests.rs   # 12 automated end-to-end tests
+├── tests/cafe_tests.rs   # 12 fast HTTP end-to-end tests
+├── tests/ui_test.rs      # 1 visible Chrome browser UI flow test (optional)
 └── README.md             # This guide
 ```
 
@@ -68,6 +69,24 @@ cargo test test_09_cashier_approves_customer_qr_payment -- --nocapture
 | 10 | `test_10_cashier_rejects_customer_qr_payment` | Cashier rejects QR payment → customer sees "Payment rejected" |
 | 11 | `test_11_kitchen_staff_status_workflow` | Staff moves order `Pending → Preparing → Ready → Completed` |
 | 12 | `test_12_admin_dashboard_loads` | Admin logs in & sees KPIs + menu management (skips if `ADMIN_PASSWORD` unset) |
+
+## Optional: Watch the UI Test Live in Chrome
+
+`tests/ui_test.rs` opens a **real visible Chrome window** (no headless mode) and pauses ~1 second between each step so you can watch it click tabs, search `"momo"`, place an order, and test the QR button live during your demo/viva.
+
+1. Download **ChromeDriver** matching your Chrome version from Chrome for Testing:
+   https://googlechromelabs.github.io/chrome-for-testing/
+   *(Your installed Chrome version checked during setup: `159.0.8154.113`)*
+2. Start ChromeDriver in a separate terminal:
+   ```powershell
+   .\chromedriver.exe --port=9515
+   ```
+3. Run the visible UI test (with Flask already running on port 5000):
+   ```powershell
+   cd "C:\Users\princ\Desktop\Quick-Cafe-Canteen\Quick-Cafe-Canteen\qa-automation"
+   cargo test --features ui --test ui_test -- --nocapture
+   ```
+   *(Tip: set `$env:UI_DELAY_MS = "1500"` for a slower demo pace, or `"0"` for max speed.)*
 
 ## Manual Testing Docs
 See [../docs/manual-testing/MANUAL_TEST_PLAN.md](../docs/manual-testing/MANUAL_TEST_PLAN.md) and [../docs/manual-testing/MANUAL_TEST_CASES.md](../docs/manual-testing/MANUAL_TEST_CASES.md).
